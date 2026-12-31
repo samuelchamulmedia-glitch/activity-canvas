@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Activity Grid — Route Poster Maker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=Inter:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-canvas:#101113;
+    --bg-panel:#17181b;
+    --bg-panel-2:#1c1d21;
+    --bg-surface:#0d0e10;
+    --checker-a:#0d0e10;
+    --checker-b:#1a1b1e;
+    --text-primary:#f3f2ed;
+    --text-muted:#8b8d93;
+    --text-faint:#5c5e64;
+    --accent:#4a72b8;
+    --accent-dim:#2c3c56;
+    --line-hair:#2a2c30;
+    --danger:#b85c4a;
+    --radius:3px;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:var(--bg-canvas);
+    color:var(--text-primary);
+    font-family:'Inter',-apple-system,'Segoe UI',sans-serif;
+    font-size:13px;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3{font-family:'Space Grotesk',sans-serif; margin:0; font-weight:500;}
+  #app{display:flex; height:100vh; overflow:hidden;}
+
+  /* ---------- SIDEBAR ---------- */
+  #sidebar{
+    width:340px; min-width:340px;
+    background:var(--bg-panel);
+    border-right:1px solid var(--line-hair);
+    display:flex; flex-direction:column;
+    overflow-y:auto;
+  }
+  .brand{
+    padding:20px 20px 16px;
+    border-bottom:1px solid var(--line-hair);
+  }
+  .brand h1{font-size:17px; letter-spacing:-0.01em;}
+  .brand .sub{font-size:11px; color:var(--text-muted); margin-top:4px; font-family:'IBM Plex Mono',monospace; text-transform:uppercase; letter-spacing:0.05em;}
+
+  .section{
+    padding:16px 20px;
+    border-bottom:1px solid var(--line-hair);
+  }
+  .section-title{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10px;
+    text-transform:uppercase;
+    letter-spacing:0.1em;
+    color:var(--text-muted);
+    margin-bottom:10px;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+
+  #dropzone{
+    border:1px dashed var(--line-hair);
+    border-radius:var(--radius);
+    padding:22px 14px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .15s, background .15s;
+    color:var(--text-muted);
+    font-size:12px;
+  }
+  #dropzone:hover, #dropzone.drag{
+    border-color:var(--accent);
+    background:rgba(74,114,184,0.06);
+    color:var(--text-primary);
+  }
+  #dropzone .fmt{font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.06em; margin-top:6px; color:var(--text-faint);}
+  #fileInput{display:none;}
+
+  .row{display:flex; gap:8px; align-items:center;}
+  .row + .row{margin-top:8px;}
+  label.field{display:block; font-size:11px; color:var(--text-muted); margin-bottom:4px;}
+  select,input[type=number],input[type=date],input[type=text]{
+    background:var(--bg-panel-2);
+    border:1px solid var(--line-hair);
+    color:var(--text-primary);
+    border-radius:var(--radius);
+    padding:6px 8px;
+    font-size:12px;
+    font-family:'Inter',sans-serif;
+    width:100%;
+  }
+  input[type=color]{
+    width:32px; height:28px; padding:0; border:1px solid var(--line-hair);
+    border-radius:var(--radius); background:none; cursor:pointer;
+  }
+  input[type=range]{width:100%; accent-color:var(--accent);}
+  .presets{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;}
+  .preset-btn{
+    background:var(--bg-panel-2); border:1px solid var(--line-hair); color:var(--text-muted);
+    font-size:11px; padding:5px 9px; border-radius:var(--radius); cursor:pointer;
+    font-family:'IBM Plex Mono',monospace;
+  }
+  .preset-btn:hover{color:var(--text-primary); border-color:var(--accent);}
+  .preset-btn.active{color:var(--bg-canvas); background:var(--accent); border-color:var(--accent);}
+
+  .toggle-row{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:6px 0; font-size:12px; color:var(--text-primary);
+  }
+  .toggle-row .hint{color:var(--text-faint); font-size:10px;}
+  .switch{
+    width:32px; height:18px; border-radius:10px; background:var(--bg-panel-2);
+    border:1px solid var(--line-hair); position:relative; cursor:pointer; flex:none;
+  }
+  .switch.on{background:var(--accent-dim); border-color:var(--accent);}
+  .switch .knob{
+    position:absolute; top:1px; left:1px; width:14px; height:14px; border-radius:50%;
+    background:var(--text-muted); transition:left .12s;
+  }
+  .switch.on .knob{left:15px; background:var(--accent);}
+
+  #activityList{max-height:260px; overflow-y:auto; margin-top:4px;}
+  .activity-item{
+    display:flex; align-items:center; gap:8px;
+    padding:6px 4px; border-radius:var(--radius); font-size:11.5px;
+    cursor:pointer;
+  }
+  .activity-item:hover{background:var(--bg-panel-2);}
+  .activity-item input{margin:0; accent-color:var(--accent);}
+  .activity-item .aname{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-primary);}
+  .activity-item .ameta{font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--text-faint);}
+  .list-actions{display:flex; justify-content:space-between; margin-top:8px;}
+  .link-btn{
+    background:none; border:none; color:var(--accent); font-size:11px; cursor:pointer; padding:0;
+    font-family:'IBM Plex Mono',monospace;
+  }
+  .link-btn:hover{text-decoration:underline;}
+
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+
+  #exportBtns{display:flex; gap:8px; padding:16px 20px;}
+  .btn{
+    flex:1; padding:10px 12px; border-radius:var(--radius); border:1px solid var(--line-hair);
+    background:var(--bg-panel-2); color:var(--text-primary); font-family:'Space Grotesk',sans-serif;
+    font-size:12.5px; cursor:pointer; text-align:center;
+  }
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:#fff;}
+  .btn:hover{filter:brightness(1.12);}
+  .btn:disabled{opacity:.4; cursor:not-allowed;}
+
+  .empty-note{color:var(--text-faint); font-size:11px; line-height:1.5;}
+
+  /* ---------- MAIN ---------- */
+  #main{flex:1; display:flex; flex-direction:column; overflow:hidden;}
+  #topbar{
+    padding:14px 24px; border-bottom:1px solid var(--line-hair);
+    display:flex; justify-content:space-between; align-items:baseline;
+    font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--text-muted);
+    letter-spacing:.03em;
+  }
+  #topbar b{color:var(--text-primary); font-weight:500;}
+  #canvasWrap{
+    flex:1; overflow:auto; display:flex; align-items:flex-start; justify-content:center;
+    padding:40px;
+    background-image:
+      linear-gradient(45deg, var(--checker-b) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--checker-b) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--checker-b) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--checker-b) 75%);
+    background-size:20px 20px;
+    background-position:0 0,0 10px,10px -10px,-10px 0px;
+    background-color:var(--checker-a);
+  }
+  #svgHost{background:transparent; box-shadow:0 20px 60px rgba(0,0,0,.5);}
+  #svgHost svg{display:block; max-width:none;}
+
+  #placeholder{
+    margin:auto; text-align:center; color:var(--text-faint); max-width:320px;
+  }
+  #placeholder h2{color:var(--text-muted); font-size:15px; margin-bottom:8px;}
+  #placeholder p{font-size:12px; line-height:1.6;}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="sidebar">
+    <div class="brand">
+      <h1>Activity Grid</h1>
+      <div class="sub">Route poster maker · local, offline</div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Import</div>
+      <div id="dropzone">
+        Drop GPX / TCX / FIT files<br>or click to browse
+        <div class="fmt">.GPX &nbsp;·&nbsp; .TCX &nbsp;·&nbsp; .FIT</div>
+      </div>
+      <input id="fileInput" type="file" multiple accept=".gpx,.tcx,.fit">
+      <div id="importStatus" class="empty-note" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="section" id="activitySection" style="display:none;">
+      <div class="section-title">
+        <span>Activities</span>
+        <span id="countBadge" style="color:var(--text-faint);">0</span>
+      </div>
+      <div class="presets" id="rangePresets">
+        <button class="preset-btn" data-preset="ytd">This year</button>
+        <button class="preset-btn" data-preset="90">Last 90 days</button>
+        <button class="preset-btn" data-preset="30">Last 30 days</button>
+        <button class="preset-btn active" data-preset="all">All time</button>
+      </div>
+      <div class="row">
+        <div style="flex:1;">
+          <label class="field">From</label>
+          <input type="date" id="dateFrom">
+        </div>
+        <div style="flex:1;">
+          <label class="field">To</label>
+          <input type="date" id="dateTo">
+        </div>
+      </div>
+      <div id="activityList"></div>
+      <div class="list-actions">
+        <button class="link-btn" id="selectAllBtn">Select all</button>
+        <button class="link-btn" id="selectNoneBtn">Clear</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Fields on card</div>
+      <div class="toggle-row" data-field="date">
+        <span>Date</span>
+        <div class="switch on"><div class="knob"></div></div>
+      </div>
+      <div class="toggle-row" data-field="distance">
+        <span>Distance</span>
+        <div class="switch on"><div class="knob"></div></div>
+      </div>
+      <div class="toggle-row" data-field="pace">
+        <span>Pace</span>
+        <div class="switch"><div class="knob"></div></div>
+      </div>
+      <div class="toggle-row" data-field="duration">
+        <span>Duration</span>
+        <div class="switch"><div class="knob"></div></div>
+      </div>
+      <div class="toggle-row" data-field="elevation">
+        <span>Elevation gain</span>
+        <div class="switch"><div class="knob"></div></div>
+      </div>
+      <div class="toggle-row" data-field="hr">
+        <span>Avg heart rate</span>
+        <div class="switch"><div class="knob"></div></div>
+      </div>
+      <div class="toggle-row" data-field="index">
+        <span>Index number</span>
+        <div class="switch on"><div class="knob"></div></div>
+      </div>
+      <div class="toggle-row" data-field="regmarks">
+        <span>Registration marks</span>
+        <div class="switch on"><div class="knob"></div></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Grid</div>
+      <div class="grid2">
+        <div>
+          <label class="field">Columns</label>
+          <input type="number" id="cfgColumns" min="1" max="20" value="6">
+        </div>
+        <div>
+          <label class="field">Cell aspect</label>
+          <select id="cfgAspect">
+            <option value="1:1">Square 1:1</option>
+            <option value="4:5">Portrait 4:5</option>
+            <option value="3:4">Portrait 3:4</option>
+            <option value="16:9">Wide 16:9</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid2" style="margin-top:8px;">
+        <div>
+          <label class="field">Cell width (px)</label>
+          <input type="number" id="cfgCellWidth" min="80" max="1200" value="360">
+        </div>
+        <div>
+          <label class="field">Gap (px)</label>
+          <input type="number" id="cfgGap" min="0" max="120" value="2">
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px;">
+        <div style="flex:1;">
+          <label class="field">Sort by</label>
+          <select id="cfgSort">
+            <option value="date-asc">Date, oldest first</option>
+            <option value="date-desc" selected>Date, newest first</option>
+            <option value="distance-desc">Distance, longest first</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Style</div>
+      <div class="row">
+        <div>
+          <label class="field">Route color</label>
+          <input type="color" id="cfgRouteColor" value="#14151a">
+        </div>
+        <div style="flex:1;">
+          <label class="field">Stroke width</label>
+          <input type="range" id="cfgStrokeWidth" min="0.5" max="6" step="0.25" value="1.75">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label class="field">Text color</label>
+          <input type="color" id="cfgTextColor" value="#14151a">
+        </div>
+        <div style="flex:1;">
+          <label class="field">Route opacity</label>
+          <input type="range" id="cfgRouteOpacity" min="0.2" max="1" step="0.05" value="1">
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px;">
+        <div style="flex:1;">
+          <label class="field">Background</label>
+          <select id="cfgBackground">
+            <option value="transparent" selected>Transparent</option>
+            <option value="#ffffff">White</option>
+            <option value="#f4f3ee">Off-white</option>
+            <option value="#111112">Black</option>
+            <option value="custom">Custom…</option>
+          </select>
+        </div>
+        <div id="cfgBgCustomWrap" style="display:none;">
+          <label class="field">&nbsp;</label>
+          <input type="color" id="cfgBgCustom" value="#f4f3ee">
+        </div>
+      </div>
+    </div>
+
+    <div id="exportBtns">
+      <button class="btn" id="exportSvgBtn" disabled>Export SVG</button>
+      <button class="btn primary" id="exportPngBtn" disabled>Export PNG</button>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="topbar">
+      <span id="topbarLeft">No activities loaded</span>
+      <span id="topbarRight"></span>
+    </div>
+    <div id="canvasWrap">
+      <div id="placeholder">
+        <h2>Build a route grid</h2>
+        <p>Import a batch of GPX, TCX or FIT files from your Coros exports. Pick a date range, choose which stats to show, and export a poster-ready SVG or transparent PNG.</p>
+      </div>
+      <div id="svgHost"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* =========================================================
+     STATE
+  ========================================================= */
+  const state = {
+    activities: [],   // {id,name,date,points,distance_m,duration_s,elevGain,avgHR,selected}
+    fields: { date:true, distance:true, pace:false, duration:false, elevation:false, hr:false, index:true, regmarks:true },
+    dateFrom: null,
+    dateTo: null,
+    activePreset: 'all'
+  };
+  let nextId = 1;
+
+  /* =========================================================
+     PARSERS
+  ========================================================= */
+  function haversine(a,b){
+    const R=6371000, toRad=d=>d*Math.PI/180;
+    const dLat=toRad(b.lat-a.lat), dLon=toRad(b.lon-a.lon);
+    const la1=toRad(a.lat), la2=toRad(b.lat);
+    const h=Math.sin(dLat/2)**2 + Math.cos(la1)*Math.cos(la2)*Math.sin(dLon/2)**2;
+    return 2*R*Math.asin(Math.sqrt(h));
+  }
+
+  function parseGPX(text){
+    const doc = new DOMParser().parseFromString(text,'application/xml');
+    const trkpts = Array.from(doc.getElementsByTagName('trkpt'));
+    const points = trkpts.map(pt=>{
+      const lat = parseFloat(pt.getAttribute('lat'));
+      const lon = parseFloat(pt.getAttribute('lon'));
+      const eleEl = pt.getElementsByTagName('ele')[0];
+      const timeEl = pt.getElementsByTagName('time')[0];
+      let hr = null;
+      const hrEls = pt.getElementsByTagName('*');
+      for (let i=0;i<hrEls.length;i++){
+        if (/hr$/i.test(hrEls[i].tagName)) { hr = parseFloat(hrEls[i].textContent); break; }
+      }
+      return {
+        lat, lon,
+        ele: eleEl ? parseFloat(eleEl.textContent) : null,
+        timestamp: timeEl ? Date.parse(timeEl.textContent)/1000 : null,
+        hr
+      };
+    });
+    return {records: points, session: null, fileIdTime: null};
+  }
+
+  function parseTCX(text){
+    const doc = new DOMParser().parseFromString(text,'application/xml');
+    const tps = Array.from(doc.getElementsByTagName('Trackpoint'));
+    const points = tps.map(tp=>{
+      const posEl = tp.getElementsByTagName('Position')[0];
+      const latEl = posEl ? posEl.getElementsByTagName('LatitudeDegrees')[0] : null;
+      const lonEl = posEl ? posEl.getElementsByTagName('LongitudeDegrees')[0] : null;
+      const timeEl = tp.getElementsByTagName('Time')[0];
+      const eleEl = tp.getElementsByTagName('AltitudeMeters')[0];
+      const hrEl = tp.getElementsByTagName('Value')[0];
+      return {
+        lat: latEl ? parseFloat(latEl.textContent) : NaN,
+        lon: lonEl ? parseFloat(lonEl.textContent) : NaN,
+        ele: eleEl ? parseFloat(eleEl.textContent) : null,
+        timestamp: timeEl ? Date.parse(timeEl.textContent)/1000 : null,
+        hr: hrEl ? parseFloat(hrEl.textContent) : null
+      };
+    });
+    let totalDistance = null;
+    const distEls = doc.getElementsByTagName('DistanceMeters');
+    if (distEls.length) totalDistance = parseFloat(distEls[distEls.length-1].textContent);
+    const lapTimeEls = doc.getElementsByTagName('TotalTimeSeconds');
+    let totalTimer = 0;
+    for (let i=0;i<lapTimeEls.length;i++) totalTimer += parseFloat(lapTimeEls[i].textContent)||0;
+    return {records: points, session: {totalDistance, totalTimer: totalTimer||null, startTime:null, avgHR:null}, fileIdTime:null};
+  }
+
+  const FIT_EPOCH_OFFSET = 631065600; // seconds between unix epoch and FIT epoch (1989-12-31)
+
+  function parseFIT(buffer){
+    const view = new DataView(buffer);
+    const headerSize = view.getUint8(0);
+    const dataSize = view.getUint32(4, true);
+    let offset = headerSize;
+    const end = Math.min(headerSize + dataSize, view.byteLength);
+    const localDefs = {};
+    const records = [];
+    let session = null;
+    let fileIdTime = null;
+    let lastTimestamp = null;
+
+    const typeSize = {0:1,1:1,2:1,3:2,4:2,5:4,6:4,7:1,8:4,9:8,10:1,11:2,12:4,13:1,14:8,15:8,16:8};
+    const typeName = {0:'enum',1:'sint8',2:'uint8',3:'sint16',4:'uint16',5:'sint32',6:'uint32',7:'string',8:'float32',9:'float64',10:'uint8',11:'uint16',12:'uint32',13:'byte',14:'sint64',15:'uint64',16:'uint64'};
+
+    function readVal(little, size, baseType, off){
+      const t = typeName[baseType & 0x1F] || 'byte';
+      try{
+        switch(t){
+          case 'enum': case 'uint8': return view.getUint8(off);
+          case 'sint8': return view.getInt8(off);
+          case 'uint16': return view.getUint16(off, little);
+          case 'sint16': return view.getInt16(off, little);
+          case 'uint32': return view.getUint32(off, little);
+          case 'sint32': return view.getInt32(off, little);
+          case 'float32': return view.getFloat32(off, little);
+          case 'float64': return view.getFloat64(off, little);
+          default: return null;
+        }
+      }catch(e){ return null; }
+    }
+
+    while (offset < end){
+      let recHeader;
+      try { recHeader = view.getUint8(offset); } catch(e){ break; }
+      offset += 1;
+      const compressedTS = (recHeader & 0x80) !== 0;
+      const isDefinition = !compressedTS && ((recHeader & 0x40) !== 0);
+      let localType, timeOffset = null;
+      if (compressedTS){
+        localType = (recHeader >> 5) & 0x3;
+        timeOffset = recHeader & 0x1F;
+      } else {
+        localType = recHeader & 0xF;
+      }
+
+      if (isDefinition){
+        offset += 1; // reserved
+        const arch = view.getUint8(offset); offset += 1;
+        const little = arch === 0;
+        const globalNum = view.getUint16(offset, little); offset += 2;
+        const numFields = view.getUint8(offset); offset += 1;
+        const fields = [];
+        for (let i=0;i<numFields;i++){
+          fields.push({defNum: view.getUint8(offset), size: view.getUint8(offset+1), baseType: view.getUint8(offset+2)});
+          offset += 3;
+        }
+        if (recHeader & 0x20){
+          const numDev = view.getUint8(offset); offset += 1;
+          offset += numDev*3;
+        }
+        localDefs[localType] = {globalNum, little, fields};
+      } else {
+        const def = localDefs[localType];
+        if (!def){ break; }
+        const values = {};
+        for (const f of def.fields){
+          if (offset + f.size > end) { offset = end; break; }
+          values[f.defNum] = readVal(def.little, f.size, f.baseType, offset);
+          offset += f.size;
+        }
+        let ts = values[253];
+        if (compressedTS && lastTimestamp != null && timeOffset != null){
+          const base = lastTimestamp - (lastTimestamp % 32);
+          ts = base + timeOffset;
+          if (ts < lastTimestamp) ts += 32;
+        }
+        if (ts != null) lastTimestamp = ts;
+
+        if (def.globalNum === 0){ // file_id
+          if (values[4] != null) fileIdTime = values[4] + FIT_EPOCH_OFFSET;
+        } else if (def.globalNum === 20){ // record
+          if (values[0] != null && values[1] != null){
+            records.push({
+              lat: values[0] * (180/2147483648),
+              lon: values[1] * (180/2147483648),
+              ele: values[2] != null ? (values[2]/5 - 500) : null,
+              hr: values[3] != null ? values[3] : null,
+              timestamp: ts != null ? ts + FIT_EPOCH_OFFSET : null
+            });
+          }
+        } else if (def.globalNum === 18){ // session
+          session = {
+            startTime: values[2] != null ? values[2] + FIT_EPOCH_OFFSET : null,
+            totalElapsed: values[7] != null ? values[7]/1000 : null,
+            totalTimer: values[8] != null ? values[8]/1000 : null,
+            totalDistance: values[9] != null ? values[9]/100 : null,
+            avgHR: values[16] != null ? values[16] : null,
+            totalAscent: values[22] != null ? values[22] : null
+          };
+        }
+      }
+    }
+    return {records, session, fileIdTime};
+  }
+
+  function buildActivity(parsed, filename, id){
+    const pts = (parsed.records||[]).filter(p => isFinite(p.lat) && isFinite(p.lon) && p.lat!==0 && p.lon!==0);
+    if (pts.length < 2) return null;
+    const timestamps = pts.map(p=>p.timestamp).filter(t=>t!=null);
+    const startTime = (parsed.session && parsed.session.startTime) || parsed.fileIdTime || timestamps[0] || null;
+    const endTime = timestamps.length ? timestamps[timestamps.length-1] : null;
+
+    let distance_m = parsed.session && parsed.session.totalDistance;
+    if (!distance_m){
+      distance_m = 0;
+      for (let i=1;i<pts.length;i++) distance_m += haversine(pts[i-1], pts[i]);
+    }
+    let duration_s = parsed.session && (parsed.session.totalTimer || parsed.session.totalElapsed);
+    if (!duration_s && startTime && endTime) duration_s = endTime - startTime;
+
+    let elevGain = parsed.session && parsed.session.totalAscent;
+    if (elevGain == null){
+      elevGain = 0;
+      for (let i=1;i<pts.length;i++){
+        if (pts[i].ele!=null && pts[i-1].ele!=null){
+          const d = pts[i].ele - pts[i-1].ele;
+          if (d>0.3) elevGain += d;
+        }
+      }
+    }
+    const hrs = pts.map(p=>p.hr).filter(h=>h!=null && h>0);
+    const avgHR = (parsed.session && parsed.session.avgHR) || (hrs.length ? hrs.reduce((a,b)=>a+b,0)/hrs.length : null);
+
+    return {
+      id,
+      name: filename.replace(/\.(gpx|tcx|fit)$/i,''),
+      date: startTime ? new Date(startTime*1000) : null,
+      points: pts,
+      distance_m, duration_s, elevGain, avgHR,
+      selected: true
+    };
+  }
+
+  /* =========================================================
+     FILE IMPORT
+  ========================================================= */
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const importStatus = document.getElementById('importStatus');
+
+  dropzone.addEventListener('click', ()=>fileInput.click());
+  ['dragenter','dragover'].forEach(evt=>{
+    dropzone.addEventListener(evt, e=>{ e.preventDefault(); dropzone.classList.add('drag'); });
+  });
+  ['dragleave','drop'].forEach(evt=>{
+    dropzone.addEventListener(evt, e=>{ e.preventDefault(); dropzone.classList.remove('drag'); });
+  });
+  dropzone.addEventListener('drop', e=>{
+    if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  });
+  fileInput.addEventListener('change', e=>{
+    if (e.target.files.length) handleFiles(e.target.files);
+    fileInput.value = '';
+  });
+
+  async function handleFiles(fileList){
+    const files = Array.from(fileList);
+    let ok = 0, fail = 0;
+    importStatus.textContent = `Reading ${files.length} file${files.length>1?'s':''}…`;
+    for (const file of files){
+      try {
+        const ext = file.name.split('.').pop().toLowerCase();
+        let parsed;
+        if (ext === 'gpx') parsed = parseGPX(await file.text());
+        else if (ext === 'tcx') parsed = parseTCX(await file.text());
+        else if (ext === 'fit') parsed = parseFIT(await file.arrayBuffer());
+        else continue;
+        const act = buildActivity(parsed, file.name, nextId++);
+        if (act) { state.activities.push(act); ok++; } else fail++;
+      } catch(err){
+        console.error('Failed to parse', file.name, err);
+        fail++;
+      }
+    }
+    state.activities.sort((a,b)=> (b.date?b.date.getTime():0) - (a.date?a.date.getTime():0));
+    importStatus.textContent = `${ok} activity${ok===1?'':'ies'} loaded${fail?`, ${fail} failed`:''}.`;
+    document.getElementById('activitySection').style.display = state.activities.length ? 'block' : 'none';
+    applyPreset(state.activePreset);
+    renderActivityList();
+    renderAll();
+  }
+
+  /* =========================================================
+     DATE RANGE
+  ========================================================= */
+  const dateFromInput = document.getElementById('dateFrom');
+  const dateToInput = document.getElementById('dateTo');
+
+  function applyPreset(preset){
+    state.activePreset = preset;
+    document.querySelectorAll('#rangePresets .preset-btn').forEach(b=>{
+      b.classList.toggle('active', b.dataset.preset === preset);
+    });
+    const now = new Date();
+    let from = null, to = null;
+    if (preset === 'ytd'){ from = new Date(now.getFullYear(),0,1); }
+    else if (preset === '90'){ from = new Date(now.getTime() - 90*86400000); }
+    else if (preset === '30'){ from = new Date(now.getTime() - 30*86400000); }
+    state.dateFrom = from;
+    state.dateTo = to;
+    dateFromInput.value = from ? from.toISOString().slice(0,10) : '';
+    dateToInput.value = to ? to.toISOString().slice(0,10) : '';
+  }
+
+  document.querySelectorAll('#rangePresets .preset-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{ applyPreset(btn.dataset.preset); renderActivityList(); renderAll(); });
+  });
+  dateFromInput.addEventListener('change', ()=>{
+    state.activePreset = null;
+    document.querySelectorAll('#rangePresets .preset-btn').forEach(b=>b.classList.remove('active'));
+    state.dateFrom = dateFromInput.value ? new Date(dateFromInput.value) : null;
+    renderActivityList(); renderAll();
+  });
+  dateToInput.addEventListener('change', ()=>{
+    state.activePreset = null;
+    document.querySelectorAll('#rangePresets .preset-btn').forEach(b=>b.classList.remove('active'));
+    state.dateTo = dateToInput.value ? new Date(dateToInput.value) : null;
+    renderActivityList(); renderAll();
+  });
+
+  function inRange(act){
+    if (!act.date) return true;
+    if (state.dateFrom && act.date < state.dateFrom) return false;
+    if (state.dateTo && act.date > new Date(state.dateTo.getTime()+86400000)) return false;
+    return true;
+  }
+
+  /* =========================================================
+     ACTIVITY LIST UI
+  ========================================================= */
+  const activityListEl = document.getElementById('activityList');
+  const countBadge = document.getElementById('countBadge');
+
+  function renderActivityList(){
+    const visible = state.activities.filter(inRange);
+    countBadge.textContent = `${visible.filter(a=>a.selected).length}/${visible.length}`;
+    activityListEl.innerHTML = '';
+    visible.forEach(act=>{
+      const row = document.createElement('div');
+      row.className = 'activity-item';
+      const km = (act.distance_m/1000).toFixed(1);
+      const dateStr = act.date ? act.date.toLocaleDateString(undefined,{month:'short',day:'numeric'}) : '—';
+      row.innerHTML = `
+        <input type="checkbox" ${act.selected?'checked':''}>
+        <span class="aname">${act.name}</span>
+        <span class="ameta">${dateStr} · ${km}km</span>
+      `;
+      const cb = row.querySelector('input');
+      cb.addEventListener('change', ()=>{ act.selected = cb.checked; countBadge.textContent = `${state.activities.filter(a=>inRange(a)&&a.selected).length}/${visible.length}`; renderAll(); });
+      row.addEventListener('click', (e)=>{ if (e.target !== cb){ cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } });
+      activityListEl.appendChild(row);
+    });
+  }
+
+  document.getElementById('selectAllBtn').addEventListener('click', ()=>{
+    state.activities.filter(inRange).forEach(a=>a.selected=true);
+    renderActivityList(); renderAll();
+  });
+  document.getElementById('selectNoneBtn').addEventListener('click', ()=>{
+    state.activities.filter(inRange).forEach(a=>a.selected=false);
+    renderActivityList(); renderAll();
+  });
+
+  /* =========================================================
+     FIELD TOGGLES
+  ========================================================= */
+  document.querySelectorAll('.toggle-row').forEach(row=>{
+    const key = row.dataset.field;
+    const sw = row.querySelector('.switch');
+    sw.addEventListener('click', ()=>{
+      state.fields[key] = !state.fields[key];
+      sw.classList.toggle('on', state.fields[key]);
+      renderAll();
+    });
+  });
+
+  /* =========================================================
+     STYLE / GRID CONFIG
+  ========================================================= */
+  const cfgEls = {
+    columns: document.getElementById('cfgColumns'),
+    aspect: document.getElementById('cfgAspect'),
+    cellWidth: document.getElementById('cfgCellWidth'),
+    gap: document.getElementById('cfgGap'),
+    sort: document.getElementById('cfgSort'),
+    routeColor: document.getElementById('cfgRouteColor'),
+    strokeWidth: document.getElementById('cfgStrokeWidth'),
+    textColor: document.getElementById('cfgTextColor'),
+    routeOpacity: document.getElementById('cfgRouteOpacity'),
+    background: document.getElementById('cfgBackground'),
+    bgCustom: document.getElementById('cfgBgCustom'),
+    bgCustomWrap: document.getElementById('cfgBgCustomWrap')
+  };
+  Object.values(cfgEls).forEach(el=>{
+    if (!el || el.tagName === undefined) return;
+    el.addEventListener('input', renderAll);
+    el.addEventListener('change', renderAll);
+  });
+  cfgEls.background.addEventListener('change', ()=>{
+    cfgEls.bgCustomWrap.style.display = cfgEls.background.value === 'custom' ? 'block' : 'none';
+    renderAll();
+  });
+
+  function getConfig(){
+    const [aw, ah] = cfgEls.aspect.value.split(':').map(Number);
+    const cellWidth = parseFloat(cfgEls.cellWidth.value) || 360;
+    const cellHeight = cellWidth * (ah/aw);
+    let background = cfgEls.background.value;
+    if (background === 'custom') background = cfgEls.bgCustom.value;
+    if (background === 'transparent') background = null;
+    return {
+      columns: Math.max(1, parseInt(cfgEls.columns.value)||6),
+      cellWidth, cellHeight,
+      gap: parseFloat(cfgEls.gap.value)||0,
+      sort: cfgEls.sort.value,
+      routeColor: cfgEls.routeColor.value,
+      strokeWidth: parseFloat(cfgEls.strokeWidth.value)||1.75,
+      textColor: cfgEls.textColor.value,
+      routeOpacity: parseFloat(cfgEls.routeOpacity.value),
+      background,
+      fields: state.fields
+    };
+  }
+
+  /* =========================================================
+     GEOMETRY
+  ========================================================= */
+  function projectPoints(pts){
+    const meanLat = pts.reduce((s,p)=>s+p.lat,0)/pts.length;
+    const k = Math.cos(meanLat*Math.PI/180);
+    return pts.map(p=>({x:p.lon*k, y:-p.lat}));
+  }
+
+  function fitToBox(pts, w, h, pad){
+    const proj = projectPoints(pts);
+    const xs = proj.map(p=>p.x), ys = proj.map(p=>p.y);
+    const minX=Math.min(...xs), maxX=Math.max(...xs);
+    const minY=Math.min(...ys), maxY=Math.max(...ys);
+    const spanX = (maxX-minX) || 1e-6;
+    const spanY = (maxY-minY) || 1e-6;
+    const availW = w - pad*2, availH = h - pad*2;
+    const scale = Math.min(availW/spanX, availH/spanY);
+    const drawW = spanX*scale, drawH = spanY*scale;
+    const offX = (w-drawW)/2, offY = (h-drawH)/2;
+    return proj.map(p=>({ x: offX + (p.x-minX)*scale, y: offY + (p.y-minY)*scale }));
+  }
+
+  function downsample(points, max){
+    if (points.length <= max) return points;
+    const step = points.length / max;
+    const out = [];
+    for (let i=0;i<max;i++) out.push(points[Math.floor(i*step)]);
+    out.push(points[points.length-1]);
+    return out;
+  }
+
+  /* =========================================================
+     STAT FORMATTING
+  ========================================================= */
+  function fmtDate(d){
+    if (!d) return '';
+    return d.toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'}).toUpperCase();
+  }
+  function fmtDuration(s){
+    if (!s) return '';
+    s = Math.round(s);
+    const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), sec = s%60;
+    return h>0 ? `${h}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}` : `${m}:${String(sec).padStart(2,'0')}`;
+  }
+  function fmtPace(distance_m, duration_s){
+    if (!distance_m || !duration_s) return '';
+    const km = distance_m/1000;
+    const secPerKm = duration_s/km;
+    const m = Math.floor(secPerKm/60), s = Math.round(secPerKm%60);
+    return `${m}:${String(s).padStart(2,'0')}/KM`;
+  }
+
+  function buildStatLines(act, cfg){
+    const lines = [];
+    if (cfg.fields.date) lines.push(fmtDate(act.date));
+    const parts = [];
+    if (cfg.fields.distance) parts.push(`${(act.distance_m/1000).toFixed(1)} KM`);
+    if (cfg.fields.pace) parts.push(fmtPace(act.distance_m, act.duration_s));
+    if (cfg.fields.duration) parts.push(fmtDuration(act.duration_s));
+    if (cfg.fields.elevation && act.elevGain) parts.push(`${Math.round(act.elevGain)} M`);
+    if (cfg.fields.hr && act.avgHR) parts.push(`${Math.round(act.avgHR)} BPM`);
+    if (parts.length) lines.push(parts.join('  ·  '));
+    return lines;
+  }
+
+  /* =========================================================
+     SVG BUILD
+  ========================================================= */
+  const NS = 'http://www.w3.org/2000/svg';
+
+  function el(tag, attrs){
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  function regMark(x, y, dx, dy, len, color){
+    const g = el('g',{});
+    g.appendChild(el('line',{x1:x, y1:y, x2:x+dx*len, y2:y, stroke:color, 'stroke-width':0.75, opacity:0.55}));
+    g.appendChild(el('line',{x1:x, y1:y, x2:x, y2:y+dy*len, stroke:color, 'stroke-width':0.75, opacity:0.55}));
+    return g;
+  }
+
+  function getSelectedActivities(cfg){
+    let list = state.activities.filter(a=>inRange(a) && a.selected);
+    if (cfg.sort === 'date-asc') list = list.slice().sort((a,b)=>(a.date?a.date.getTime():0)-(b.date?b.date.getTime():0));
+    else if (cfg.sort === 'date-desc') list = list.slice().sort((a,b)=>(b.date?b.date.getTime():0)-(a.date?a.date.getTime():0));
+    else if (cfg.sort === 'distance-desc') list = list.slice().sort((a,b)=>b.distance_m-a.distance_m);
+    return list;
+  }
+
+  function buildGridSVG(activities, cfg){
+    const cols = cfg.columns;
+    const rows = Math.max(1, Math.ceil(activities.length/cols));
+    const {cellWidth:cw, cellHeight:ch, gap} = cfg;
+    const totalW = cols*cw + (cols-1)*gap;
+    const totalH = rows*ch + (rows-1)*gap;
+
+    const svg = el('svg',{viewBox:`0 0 ${totalW} ${totalH}`, width:totalW, height:totalH, xmlns:NS});
+
+    if (cfg.background){
+      svg.appendChild(el('rect',{x:0,y:0,width:totalW,height:totalH,fill:cfg.background}));
+    }
+
+    const statsReserve = (cfg.fields.date || cfg.fields.distance || cfg.fields.pace || cfg.fields.duration || cfg.fields.elevation || cfg.fields.hr) ? ch*0.22 : 0;
+    const pad = Math.min(cw,ch)*0.09;
+
+    activities.forEach((act,i)=>{
+      const col = i % cols, row = Math.floor(i/cols);
+      const gx = col*(cw+gap), gy = row*(ch+gap);
+      const g = el('g',{transform:`translate(${gx},${gy})`});
+
+      if (cfg.fields.regmarks){
+        const mlen = Math.min(cw,ch)*0.045;
+        g.appendChild(regMark(4,4,1,1,mlen,cfg.textColor));
+        g.appendChild(regMark(cw-4,4,-1,1,mlen,cfg.textColor));
+        g.appendChild(regMark(4,ch-4,1,-1,mlen,cfg.textColor));
+        g.appendChild(regMark(cw-4,ch-4,-1,-1,mlen,cfg.textColor));
+      }
+
+      const routeH = ch - statsReserve;
+      const pts = downsample(act.points, 600);
+      const mapped = fitToBox(pts, cw, routeH, pad);
+      const d = 'M' + mapped.map(p=>`${p.x.toFixed(2)},${p.y.toFixed(2)}`).join('L');
+      g.appendChild(el('path',{
+        d, fill:'none', stroke:cfg.routeColor, 'stroke-opacity':cfg.routeOpacity,
+        'stroke-width':cfg.strokeWidth, 'stroke-linecap':'round', 'stroke-linejoin':'round'
+      }));
+
+      const lines = buildStatLines(act, cfg);
+      if (lines.length){
+        const fontSize = Math.max(8, cw*0.032);
+        const baseY = ch - statsReserve + fontSize*1.3;
+        lines.forEach((line, li)=>{
+          const t = el('text',{
+            x: cw*0.055, y: baseY + li*(fontSize*1.4),
+            'font-family':"'IBM Plex Mono', monospace",
+            'font-size': fontSize,
+            'letter-spacing':'0.03em',
+            fill: cfg.textColor,
+            opacity: li===0 ? 0.95 : 0.7
+          });
+          t.textContent = line;
+          g.appendChild(t);
+        });
+      }
+
+      if (cfg.fields.index){
+        const fontSize = Math.max(7, cw*0.026);
+        const t = el('text',{
+          x: cw - cw*0.055, y: ch*0.11, 'text-anchor':'end',
+          'font-family':"'IBM Plex Mono', monospace", 'font-size':fontSize,
+          fill: cfg.textColor, opacity:0.5
+        });
+        t.textContent = `${String(i+1).padStart(3,'0')}/${String(activities.length).padStart(3,'0')}`;
+        g.appendChild(t);
+      }
+
+      svg.appendChild(g);
+    });
+
+    return svg;
+  }
+
+  /* =========================================================
+     RENDER
+  ========================================================= */
+  const svgHost = document.getElementById('svgHost');
+  const placeholder = document.getElementById('placeholder');
+  const topbarLeft = document.getElementById('topbarLeft');
+  const topbarRight = document.getElementById('topbarRight');
+  const exportSvgBtn = document.getElementById('exportSvgBtn');
+  const exportPngBtn = document.getElementById('exportPngBtn');
+
+  let lastSVG = null;
+
+  function renderAll(){
+    const cfg = getConfig();
+    const activities = getSelectedActivities(cfg);
+
+    if (!activities.length){
+      svgHost.innerHTML = '';
+      placeholder.style.display = 'block';
+      topbarLeft.textContent = state.activities.length ? 'No activities selected' : 'No activities loaded';
+      topbarRight.textContent = '';
+      exportSvgBtn.disabled = true;
+      exportPngBtn.disabled = true;
+      lastSVG = null;
+      return;
+    }
+
+    placeholder.style.display = 'none';
+    const svg = buildGridSVG(activities, cfg);
+    svgHost.innerHTML = '';
+    svgHost.appendChild(svg);
+    lastSVG = svg;
+
+    const dates = activities.map(a=>a.date).filter(Boolean).sort((a,b)=>a-b);
+    const rangeStr = dates.length ? `${dates[0].toLocaleDateString(undefined,{month:'short',year:'numeric'})} – ${dates[dates.length-1].toLocaleDateString(undefined,{month:'short',year:'numeric'})}` : '';
+    topbarLeft.innerHTML = `<b>${activities.length}</b> activities · ${rangeStr}`;
+    const totalKm = activities.reduce((s,a)=>s+a.distance_m,0)/1000;
+    topbarRight.textContent = `${totalKm.toFixed(0)} KM TOTAL · ${cfg.columns}×${Math.ceil(activities.length/cfg.columns)} GRID`;
+
+    exportSvgBtn.disabled = false;
+    exportPngBtn.disabled = false;
+  }
+
+  /* =========================================================
+     EXPORT
+  ========================================================= */
+  function serializeSVG(svg){
+    const clone = svg.cloneNode(true);
+    clone.setAttribute('xmlns', NS);
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  function download(blob, filename){
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  }
+
+  exportSvgBtn.addEventListener('click', ()=>{
+    if (!lastSVG) return;
+    const str = serializeSVG(lastSVG);
+    download(new Blob([str], {type:'image/svg+xml'}), `activity-grid-${Date.now()}.svg`);
+  });
+
+  exportPngBtn.addEventListener('click', ()=>{
+    if (!lastSVG) return;
+    const scale = 2; // retina export
+    const w = parseFloat(lastSVG.getAttribute('width'));
+    const h = parseFloat(lastSVG.getAttribute('height'));
+    const str = serializeSVG(lastSVG);
+    const svgBlob = new Blob([str], {type:'image/svg+xml;charset=utf-8'});
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w*scale; canvas.height = h*scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(blob=>{
+        download(blob, `activity-grid-${Date.now()}.png`);
+      }, 'image/png');
+    };
+    img.onerror = () => { alert('PNG export failed to render. Try SVG export instead.'); URL.revokeObjectURL(url); };
+    img.src = url;
+  });
+
+  /* init */
+  renderAll();
+})();
+</script>
+</body>
+</html>

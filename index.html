@@ -312,7 +312,14 @@
     #mobileSegments{margin-top:4px}
   }
   @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
-</style>
+
+  .png-options,#pngReady{width:100%;margin-top:8px}
+  #pngStatus{font-size:14px;color:var(--ui-secondary);line-height:1.45;margin:8px 0;overflow-wrap:anywhere}
+  #pngReady:not([hidden]){display:grid;grid-template-columns:1fr;gap:8px}
+  #pngReady a{display:flex;align-items:center;justify-content:center;text-decoration:none}
+  #pngReady [hidden]{display:none!important}
+  #editorPanels #pngReady .btn{margin-top:0}
+  </style>
 </head>
 <body>
 
@@ -490,7 +497,17 @@
     <div id="exportBtns" data-panel="export">
       <div class="export-note">Save an editable SVG or a high-resolution PNG to your device.</div>
       <button class="btn" id="exportSvgBtn" disabled>Export SVG</button>
-      <button class="btn primary" id="exportPngBtn" disabled>Export PNG</button>
+      <div class="png-options">
+        <label class="field" for="pngResolution">PNG maximum long edge</label>
+        <select id="pngResolution"><option value="2048">2048 px · small</option><option value="3072" selected>3072 px · recommended</option><option value="4096">4096 px · large</option></select>
+        <div id="pngStatus" role="status" aria-live="polite"></div>
+      </div>
+      <button class="btn primary" id="exportPngBtn" disabled>Prepare PNG</button>
+      <div id="pngReady" hidden>
+        <a id="pngDownload" class="btn primary" download>Download PNG</a>
+        <button id="pngShare" class="btn" type="button" hidden>Share / Save to Files</button>
+        <a id="pngView" class="btn" target="_blank" rel="noopener">Open image</a>
+      </div>
     </div>
     </div>
   </div>
@@ -1247,6 +1264,7 @@
   let lastSVG = null;
 
   function renderAll(){
+    clearPreparedPNG();
     const cfg = getConfig();
     const activities = getSelectedActivities(cfg);
 
@@ -1258,6 +1276,7 @@
       exportSvgBtn.disabled = true;
       exportPngBtn.disabled = true;
       lastSVG = null;
+      describePNG();
       return;
     }
 
@@ -1274,7 +1293,8 @@
     topbarRight.textContent = `${totalKm.toFixed(0)} KM TOTAL · ${cfg.columns}×${Math.ceil(activities.length/cfg.columns)} GRID`;
 
     exportSvgBtn.disabled = false;
-    exportPngBtn.disabled = false;
+    exportPngBtn.disabled = pngRunning;
+    describePNG();
   }
 
   /* =========================================================
@@ -1286,44 +1306,100 @@
     return new XMLSerializer().serializeToString(clone);
   }
 
-  function download(blob, filename){
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  const resolutionSelect=document.getElementById('pngResolution');
+  const pngStatus=document.getElementById('pngStatus');
+  const pngReady=document.getElementById('pngReady');
+  const pngDownload=document.getElementById('pngDownload');
+  const pngShare=document.getElementById('pngShare');
+  const pngView=document.getElementById('pngView');
+  let pngFile=null,pngURL=null,pngGeneration=0,pngRunning=false;
+  function pngDimensions(w,h,edge){
+    // Use a conservative mobile-safe limit while preserving the original aspect ratio.
+    if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0) throw new Error('Invalid poster dimensions.');
+    const ratio=Math.min(2,edge/Math.max(w,h),Math.sqrt(12000000/(w*h)));
+    return [Math.max(1,Math.floor(w*ratio)),Math.max(1,Math.floor(h*ratio))];
   }
-
-  exportSvgBtn.addEventListener('click', ()=>{
-    if (!lastSVG) return;
-    const str = serializeSVG(lastSVG);
-    download(new Blob([str], {type:'image/svg+xml'}), `activity-grid-${Date.now()}.svg`);
+  function clearPreparedPNG(){
+    pngGeneration++;
+    if(pngURL)URL.revokeObjectURL(pngURL);
+    pngURL=null;pngFile=null;
+    pngReady.hidden=true;
+    pngDownload.removeAttribute('href');
+    pngView.removeAttribute('href');
+    pngShare.hidden=true;
+    pngStatus.textContent='';
+  }
+  function describePNG(){
+    if(!lastSVG){pngStatus.textContent='Select activities to create a poster.';return;}
+    const size=pngDimensions(Number(lastSVG.getAttribute('width')),Number(lastSVG.getAttribute('height')),Number(resolutionSelect.value));
+    pngStatus.textContent=size[0]+' × '+size[1]+' px · PNG preserves transparency.';
+  }
+  resolutionSelect.addEventListener('change',()=>{clearPreparedPNG();describePNG();});
+  function download(blob,filename){
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download=filename;
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  }
+  exportSvgBtn.addEventListener('click',()=>{
+    if(!lastSVG)return;
+    download(new Blob([serializeSVG(lastSVG)],{type:'image/svg+xml'}),'activity-grid-'+Date.now()+'.svg');
   });
-
-  exportPngBtn.addEventListener('click', ()=>{
-    if (!lastSVG) return;
-    const scale = 2; // retina export
-    const w = parseFloat(lastSVG.getAttribute('width'));
-    const h = parseFloat(lastSVG.getAttribute('height'));
-    const str = serializeSVG(lastSVG);
-    const svgBlob = new Blob([str], {type:'image/svg+xml;charset=utf-8'});
-    const url = URL.createObjectURL(svgBlob);
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = w*scale; canvas.height = h*scale;
-      const ctx = canvas.getContext('2d');
-      ctx.scale(scale, scale);
-      ctx.drawImage(img, 0, 0, w, h);
+  async function renderPNG(svg,w,h){
+    const copy=svg.cloneNode(true);
+    copy.setAttribute('width',String(w));copy.setAttribute('height',String(h));
+    const svgBlob=new Blob([serializeSVG(copy)],{type:'image/svg+xml;charset=utf-8'});
+    const url=URL.createObjectURL(svgBlob);
+    const canvas=document.createElement('canvas');
+    try{
+      const img=new Image();
+      await new Promise((resolve,reject)=>{
+        img.onload=resolve;img.onerror=()=>reject(new Error('The poster could not be rendered.'));
+        img.src=url;
+      });
+      canvas.width=w;canvas.height=h;
+      const ctx=canvas.getContext('2d',{alpha:true});
+      if(!ctx)throw new Error('This device could not allocate the image.');
+      ctx.drawImage(img,0,0,w,h);
+      const blob=await new Promise((resolve,reject)=>{
+        canvas.toBlob(b=>b&&b.size?resolve(b):reject(new Error('This device could not encode the image.')),'image/png');
+      });
+      return blob;
+    }finally{
       URL.revokeObjectURL(url);
-      canvas.toBlob(blob=>{
-        download(blob, `activity-grid-${Date.now()}.png`);
-      }, 'image/png');
-    };
-    img.onerror = () => { alert('PNG export failed to render. Try SVG export instead.'); URL.revokeObjectURL(url); };
-    img.src = url;
+      canvas.width=1;canvas.height=1;
+    }
+  }
+  exportPngBtn.addEventListener('click',async()=>{
+    if(!lastSVG||pngRunning)return;
+    clearPreparedPNG();
+    const generation=pngGeneration,source=lastSVG;
+    const [w,h]=pngDimensions(Number(source.getAttribute('width')),Number(source.getAttribute('height')),Number(resolutionSelect.value));
+    pngRunning=true;exportPngBtn.disabled=true;exportPngBtn.textContent='Preparing…';
+    pngStatus.textContent='Rendering '+w+' × '+h+' px…';
+    try{
+      const blob=await renderPNG(source,w,h);
+      if(generation!==pngGeneration)return;
+      const filename='activity-grid-'+Date.now()+'.png';
+      pngFile=new File([blob],filename,{type:'image/png'});
+      pngURL=URL.createObjectURL(blob);
+      pngDownload.href=pngURL;pngDownload.download=filename;
+      pngView.href=pngURL;
+      let canShare=false;
+      try{canShare=!!navigator.canShare?.({files:[pngFile]});}catch{}
+      pngShare.hidden=!canShare;
+      pngReady.hidden=false;
+      pngStatus.textContent='PNG ready · '+w+' × '+h+' px · '+(blob.size/1048576).toFixed(2)+' MB. Choose '+(canShare?'Download or Share.':'Download or Open image.');
+    }catch(err){
+      if(generation===pngGeneration)pngStatus.textContent=(err?.message||'PNG export failed.')+' Try a smaller PNG size or export SVG instead.';
+    }finally{
+      pngRunning=false;exportPngBtn.disabled=!lastSVG;exportPngBtn.textContent='Prepare PNG';
+    }
+  });
+  pngShare.addEventListener('click',async()=>{
+    if(!pngFile)return;
+    try{await navigator.share({files:[pngFile]});}
+    catch(err){if(err.name!=='AbortError')pngStatus.textContent='Sharing was not available. Tap Download PNG or Open image instead.';}
   });
 
   /* init */

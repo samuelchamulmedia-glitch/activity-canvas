@@ -319,7 +319,7 @@
   #pngReady a{display:flex;align-items:center;justify-content:center;text-decoration:none}
   #pngReady [hidden]{display:none!important}
   #editorPanels #pngReady .btn{margin-top:0}
-  </style>
+  .gps-note{display:block;color:var(--ui-secondary);font-size:11px;font-weight:600;white-space:nowrap;margin-top:2px}</style>
 </head>
 <body>
 
@@ -587,7 +587,7 @@
     const dLat=toRad(b.lat-a.lat), dLon=toRad(b.lon-a.lon);
     const la1=toRad(a.lat), la2=toRad(b.lat);
     const h=Math.sin(dLat/2)**2 + Math.cos(la1)*Math.cos(la2)*Math.sin(dLon/2)**2;
-    return 2*R*Math.asin(Math.sqrt(h));
+    return 2*R*Math.asin(Math.sqrt(Math.max(0,Math.min(1,h))));
   }
 
   function parseGPX(text){
@@ -631,13 +631,15 @@
         hr: hrEl ? parseFloat(hrEl.textContent) : null
       };
     });
-    let totalDistance = null;
-    const distEls = doc.getElementsByTagName('DistanceMeters');
-    if (distEls.length) totalDistance = parseFloat(distEls[distEls.length-1].textContent);
+    let totalDistance=null;
+    const lapDistances=Array.from(doc.getElementsByTagName('Lap')).map(lap=>Array.from(lap.children).find(el=>el.localName==='DistanceMeters')).filter(Boolean).map(el=>parseFloat(el.textContent)).filter(n=>Number.isFinite(n)&&n>=0);
+    if(lapDistances.length) totalDistance=lapDistances.reduce((a,b)=>a+b,0);
+    else {const distEls=doc.getElementsByTagName('DistanceMeters');if(distEls.length)totalDistance=parseFloat(distEls[distEls.length-1].textContent);}
+    const sport=doc.getElementsByTagName('Activity')[0]?.getAttribute('Sport')||null;
     const lapTimeEls = doc.getElementsByTagName('TotalTimeSeconds');
     let totalTimer = 0;
     for (let i=0;i<lapTimeEls.length;i++) totalTimer += parseFloat(lapTimeEls[i].textContent)||0;
-    return {records: points, session: {totalDistance, totalTimer: totalTimer||null, startTime:null, avgHR:null}, fileIdTime:null};
+    return {records: points, session: {totalDistance, totalTimer: totalTimer||null, startTime:null, avgHR:null}, fileIdTime:null, sport};
   }
 
   const FIT_EPOCH_OFFSET = 631065600; // seconds between unix epoch and FIT epoch (1989-12-31)
@@ -748,8 +750,59 @@
     return {records, session, fileIdTime};
   }
 
+  function median(values){
+    const s=values.slice().sort((a,b)=>a-b),mid=Math.floor(s.length/2);
+    return s.length%2?s[mid]:(s[mid-1]+s[mid])/2;
+  }
+  function wrappedLongitude(degrees){return ((degrees+180)%360+360)%360-180;}
+  function cleanGPSRecords(records,reportedDistance,sport){
+    const hasGPS=p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon);
+    const valid=p=>hasGPS(p)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180&&!(p.lat===0&&p.lon===0);
+    const received=records.filter(hasGPS).length;
+    let points=records.filter(valid);
+    // Compare each fix against a robust route centre. This drops corrupt
+    // extreme values without stretching the poster's bounds or moving fixes.
+    if(points.length>=20){
+      let sine=0,cosine=0;
+      for(const p of points){sine+=Math.sin(p.lon*Math.PI/180);cosine+=Math.cos(p.lon*Math.PI/180);}
+      const ref=Math.atan2(sine,cosine)*180/Math.PI;
+      const centre={lat:median(points.map(p=>p.lat)),lon:wrappedLongitude(ref+median(points.map(p=>wrappedLongitude(p.lon-ref))))};
+      const radii=points.map(p=>haversine(centre,p)).sort((a,b)=>a-b);
+      const q90=radii[Math.floor(.9*(radii.length-1))];
+      let limit=Math.max(750,4*q90+250);
+      if(Number.isFinite(reportedDistance)&&reportedDistance>0){
+        limit=Math.max(1.5*q90,Math.min(limit,Math.max(2000,1.35*reportedDistance+500)));
+      }
+      points=points.filter(p=>haversine(centre,p)<=limit);
+    }
+    const dt=(a,b)=>Number.isFinite(a.timestamp)&&Number.isFinite(b.timestamp)?Math.max(1,b.timestamp-a.timestamp):1;
+    const maxSpeed=/run/i.test(sport||'')?12:25;
+    // Remove isolated there-and-back spikes. Iterate a few times to recover
+    // from neighbouring bad fixes, but never synthesize intermediate points.
+    for(let pass=0;pass<3;pass++){
+      const remove=new Set();
+      for(let i=1;i<points.length-1;i++){
+        const a=points[i-1],b=points[i],c=points[i+1];
+        const d1=haversine(a,b),d2=haversine(b,c),bridge=haversine(a,c);
+        if(Math.min(d1,d2)>Math.max(25,4*bridge)&&d1>Math.max(25,dt(a,b)*maxSpeed)&&d2>Math.max(25,dt(b,c)*maxSpeed))remove.add(i);
+      }
+      if(!remove.size)break;
+      points=points.filter((_,i)=>!remove.has(i));
+    }
+    // Never draw an invented long straight line over an unexplained gap.
+    let breaks=0;
+    const result=points.map((p,i)=>{
+      if(!i)return {...p,breakBefore:false};
+      const prev=points[i-1],seconds=dt(prev,p),distance=haversine(prev,p);
+      const breakBefore=distance>Math.max(50,seconds*(maxSpeed+6))||(seconds>60&&distance>15);
+      if(breakBefore)breaks++;
+      return {...p,breakBefore};
+    });
+    return {points:result,rejected:received-points.length,breaks};
+  }
   function buildActivity(parsed, filename, id){
-    const pts = (parsed.records||[]).filter(p => isFinite(p.lat) && isFinite(p.lon) && p.lat!==0 && p.lon!==0);
+    const cleaned=cleanGPSRecords(parsed.records||[],parsed.session?.totalDistance,parsed.sport);
+    const pts=cleaned.points;
     if (pts.length < 2) return null;
     const timestamps = pts.map(p=>p.timestamp).filter(t=>t!=null);
     const startTime = (parsed.session && parsed.session.startTime) || parsed.fileIdTime || timestamps[0] || null;
@@ -758,7 +811,7 @@
     let distance_m = parsed.session && parsed.session.totalDistance;
     if (!distance_m){
       distance_m = 0;
-      for (let i=1;i<pts.length;i++) distance_m += haversine(pts[i-1], pts[i]);
+      for (let i=1;i<pts.length;i++) if(!pts[i].breakBefore)distance_m += haversine(pts[i-1], pts[i]);
     }
     let duration_s = parsed.session && (parsed.session.totalTimer || parsed.session.totalElapsed);
     if (!duration_s && startTime && endTime) duration_s = endTime - startTime;
@@ -767,7 +820,7 @@
     if (elevGain == null){
       elevGain = 0;
       for (let i=1;i<pts.length;i++){
-        if (pts[i].ele!=null && pts[i-1].ele!=null){
+        if (!pts[i].breakBefore && pts[i].ele!=null && pts[i-1].ele!=null){
           const d = pts[i].ele - pts[i-1].ele;
           if (d>0.3) elevGain += d;
         }
@@ -782,6 +835,7 @@
       date: startTime ? new Date(startTime*1000) : null,
       points: pts,
       distance_m, duration_s, elevGain, avgHR,
+      gpsRejected:cleaned.rejected,gpsBreaks:cleaned.breaks,sport:parsed.sport||null,
       selected: true
     };
   }
@@ -898,7 +952,7 @@
     const files=Array.from(fileList);
     importing=true;
     fileInput.disabled=true;
-    let ok=0,fail=0,skipped=0;
+    let ok=0,fail=0,skipped=0,corrected=0,rejected=0,gaps=0;
     const errors=[];
     const recordError=(name,err)=>{
       fail++;
@@ -913,7 +967,7 @@
         else if(ext==='fit') parsed=parseFIT(await file.arrayBuffer());
         else {skipped++; return;}
         const act=buildActivity(parsed,file.name,nextId++);
-        if(act){state.activities.push(act);ok++;}
+        if(act){state.activities.push(act);ok++;if(act.gpsRejected||act.gpsBreaks)corrected++;rejected+=act.gpsRejected||0;gaps+=act.gpsBreaks||0;}
         else recordError(file.name,new Error('No usable GPS route.'));
       }catch(err){recordError(file.name,err);}
     }
@@ -933,7 +987,7 @@
         }catch(err){recordError(file.name,err);}
       }
       state.activities.sort((a,b)=>(b.date?b.date.getTime():0)-(a.date?a.date.getTime():0));
-      importStatus.textContent=ok+' '+(ok===1?'activity':'activities')+' loaded'+(fail?', '+fail+' failed':'')+(skipped?', '+skipped+' unsupported':'')+'.'+(errors.length?' '+errors.join(' • '):'');
+      importStatus.textContent=ok+' '+(ok===1?'activity':'activities')+' loaded'+(fail?', '+fail+' failed':'')+(skipped?', '+skipped+' unsupported':'')+'.'+(errors.length?' '+errors.join(' • '):'')+(corrected?' GPS: '+rejected+' suspect points ignored across '+corrected+' activities; '+gaps+' route gaps left open.':'');
       document.getElementById('activitySection').style.display=state.activities.length?'block':'none';
       applyPreset(state.activePreset);
       renderActivityList();
@@ -1006,6 +1060,13 @@
         <span class="ameta">${dateStr} · ${km}km</span>
       `;
       row.querySelector('.aname').textContent = act.name;
+      if(act.gpsRejected||act.gpsBreaks){
+        const note=document.createElement('span');
+        note.className='gps-note';note.textContent='GPS corrected';
+        note.title=(act.gpsRejected||0)+' suspect fixes excluded, '+(act.gpsBreaks||0)+' gaps left open';
+        note.setAttribute('aria-label',note.title);
+        row.querySelector('.aname').appendChild(note);
+      }
       const cb = row.querySelector('input');
       cb.setAttribute('aria-label','Include '+act.name);
       cb.addEventListener('change', ()=>{ act.selected = cb.checked; countBadge.textContent = `${state.activities.filter(a=>inRange(a)&&a.selected).length}/${visible.length}`; renderAll(); });
@@ -1090,31 +1151,32 @@
      GEOMETRY
   ========================================================= */
   function projectPoints(pts){
-    const meanLat = pts.reduce((s,p)=>s+p.lat,0)/pts.length;
-    const k = Math.cos(meanLat*Math.PI/180);
-    return pts.map(p=>({x:p.lon*k, y:-p.lat}));
+    const meanLat=pts.reduce((s,p)=>s+p.lat,0)/pts.length, k=Math.cos(meanLat*Math.PI/180);
+    const reference=pts[0].lon;
+    return pts.map(p=>({x:wrappedLongitude(p.lon-reference)*k,y:-p.lat,breakBefore:p.breakBefore}));
   }
-
-  function fitToBox(pts, w, h, pad){
-    const proj = projectPoints(pts);
-    const xs = proj.map(p=>p.x), ys = proj.map(p=>p.y);
-    const minX=Math.min(...xs), maxX=Math.max(...xs);
-    const minY=Math.min(...ys), maxY=Math.max(...ys);
-    const spanX = (maxX-minX) || 1e-6;
-    const spanY = (maxY-minY) || 1e-6;
-    const availW = w - pad*2, availH = h - pad*2;
-    const scale = Math.min(availW/spanX, availH/spanY);
-    const drawW = spanX*scale, drawH = spanY*scale;
-    const offX = (w-drawW)/2, offY = (h-drawH)/2;
-    return proj.map(p=>({ x: offX + (p.x-minX)*scale, y: offY + (p.y-minY)*scale }));
+  function fitToBox(pts,w,h,pad){
+    const proj=projectPoints(pts);
+    const xs=proj.map(p=>p.x),ys=proj.map(p=>p.y);
+    const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+    const spanX=(maxX-minX)||1e-6,spanY=(maxY-minY)||1e-6;
+    const scale=Math.min((w-pad*2)/spanX,(h-pad*2)/spanY);
+    const offX=(w-spanX*scale)/2,offY=(h-spanY*scale)/2;
+    return proj.map(p=>({x:offX+(p.x-minX)*scale,y:offY+(p.y-minY)*scale,breakBefore:p.breakBefore}));
   }
-
-  function downsample(points, max){
-    if (points.length <= max) return points;
-    const step = points.length / max;
-    const out = [];
-    for (let i=0;i<max;i++) out.push(points[Math.floor(i*step)]);
-    out.push(points[points.length-1]);
+  function downsample(points,max){
+    if(points.length<=max)return points;
+    const segments=[];
+    for(const p of points){
+      if(!segments.length||p.breakBefore)segments.push([]);
+      segments[segments.length-1].push(p);
+    }
+    const out=[];
+    for(const segment of segments){
+      const budget=Math.min(segment.length,Math.max(2,Math.round(max*segment.length/points.length)));
+      if(segment.length<=budget){out.push(...segment);continue;}
+      for(let i=0;i<budget;i++)out.push(segment[Math.round(i*(segment.length-1)/(budget-1))]);
+    }
     return out;
   }
 
@@ -1210,7 +1272,7 @@
       const routeH = ch - statsReserve;
       const pts = downsample(act.points, 600);
       const mapped = fitToBox(pts, cw, routeH, pad);
-      const d = 'M' + mapped.map(p=>`${p.x.toFixed(2)},${p.y.toFixed(2)}`).join('L');
+      const d=mapped.map((p,i)=>(i===0||p.breakBefore?'M':'L')+p.x.toFixed(2)+','+p.y.toFixed(2)).join('');
       g.appendChild(el('path',{
         d, fill:'none', stroke:cfg.routeColor, 'stroke-opacity':cfg.routeOpacity,
         'stroke-width':cfg.strokeWidth, 'stroke-linecap':'round', 'stroke-linejoin':'round'

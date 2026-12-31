@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Activity Grid — Route Poster Maker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -146,7 +146,7 @@
 
   .grid2{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
 
-  #exportBtns{display:flex; gap:8px; padding:16px 20px;}
+  #exportBtns{display:flex; flex-wrap:wrap; gap:8px; padding:16px 20px;}
   .btn{
     flex:1; padding:10px 12px; border-radius:var(--radius); border:1px solid var(--line-hair);
     background:var(--bg-panel-2); color:var(--text-primary); font-family:'Space Grotesk',sans-serif;
@@ -187,28 +187,164 @@
   }
   #placeholder h2{color:var(--text-muted); font-size:15px; margin-bottom:8px;}
   #placeholder p{font-size:12px; line-height:1.6;}
+  /* Responsive editor chrome: native system typography, adaptive panels and touch targets. */
+  :root{
+    color-scheme:light dark;
+    --ui-bg:#f2f2f7;--ui-card:#fff;--ui-control:#e9e9ee;--ui-text:#1c1c1e;
+    --ui-secondary:#54545b;--ui-divider:#d1d1d6;--ui-accent:#0066d6;--ui-on:#16803c;
+    --bg-canvas:var(--ui-bg);--bg-panel:var(--ui-card);--bg-panel-2:var(--ui-control);
+    --text-primary:var(--ui-text);--text-muted:var(--ui-secondary);--text-faint:var(--ui-secondary);
+    --accent:var(--ui-accent);--line-hair:var(--ui-divider);--accent-dim:var(--ui-on);--radius:12px;
+    --checker-a:#cfced2;--checker-b:#e2e1e4;
+  }
+  @media(prefers-color-scheme:dark){
+    :root{
+      --ui-bg:#000;--ui-card:#1c1c1e;--ui-control:#303036;--ui-text:#f2f2f7;
+      --ui-secondary:#aeaeb2;--ui-divider:#38383a;--ui-accent:#64aaff;--ui-on:#30a853;
+    }
+  }
+  body,h1,h2,h3,.btn,.preset-btn,.link-btn,.section-title,.brand .sub,#topbar,#dropzone .fmt,select,input[type=number],input[type=date],input[type=text]{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  body{font-size:16px;line-height:1.35}
+  button,input,select{font:inherit;min-width:0}
+  button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ui-accent);outline-offset:3px}
+  button:disabled{opacity:.45}
+  #app{height:100vh;height:100dvh}
+  #sidebar{width:360px;min-width:360px;min-height:0}
+  #editorPanels{min-height:0;flex:0 0 auto}
+  .brand h1{font-size:24px;font-weight:700;letter-spacing:-.03em}
+  .brand .sub{font-size:13px;text-transform:none;letter-spacing:normal}
+  .section-title{font-size:13px;font-weight:650;letter-spacing:.02em;text-transform:uppercase}
+  .section{padding:18px 20px}
+  .field{font-size:14px!important;font-weight:500;line-height:1.3}
+  .row,.grid2{gap:12px}
+  .row>div,.grid2>div{min-width:0}
+  select,input[type=number],input[type=date],input[type=text]{min-height:44px;font-size:16px;padding:8px 10px}
+  input[type=date]{-webkit-appearance:none;appearance:none;max-width:100%}
+  input[type=range]{min-height:44px;margin:0}
+  input[type=color]{height:44px;width:50px;border-radius:10px;padding:3px}
+  .toggle-row{font-size:16px;min-height:49px;gap:12px;padding:5px 0}
+  .toggle-row+.toggle-row{border-top:1px solid var(--ui-divider)}
+  .switch{width:51px;height:31px;flex-shrink:0;border:0;border-radius:100px;background:#a5a5aa;margin:0;position:relative;padding:0;cursor:pointer}
+  .switch:before{content:"";position:absolute;inset:-7px -8px;display:block}
+  .switch .knob{height:27px;width:27px;top:2px;left:2px;background:#fff;box-shadow:0 1px 5px #0003}
+  .switch.on{background:var(--ui-on)}
+  .switch.on .knob{left:22px;background:#fff}
+  .btn,.preset-btn,.link-btn{min-height:44px;font-size:15px;line-height:1.25;font-weight:600;letter-spacing:normal}
+  .btn{border-radius:12px}
+  .btn.primary{background:#0066d6;color:white;border:0}
+  .preset-btn{flex:1 1 43%;padding:8px 9px;border-radius:10px;background:var(--ui-control)}
+  .preset-btn.active{background:#0066d6;color:white;border-color:#0066d6}
+  .link-btn{padding:0 7px}
+  #dropzone{display:block;width:100%;border:0;background:#0066d6;color:#fff;padding:14px;min-height:64px;border-radius:14px;font-size:16px;font-weight:650;line-height:1.35}
+  #dropzone:hover,#dropzone.drag{background:#005abf;color:#fff}
+  #dropzone .fmt{color:#fff;font-size:12px;font-weight:400;letter-spacing:0}
+  .empty-note{color:var(--ui-secondary);font-size:14px;overflow-wrap:anywhere}
+  #activityList{max-height:300px;border:1px solid var(--ui-divider);border-radius:14px;padding:0 10px}
+  .activity-item{min-height:48px;font-size:15px;gap:10px;border-bottom:1px solid var(--ui-divider)}
+  .activity-item:last-child{border-bottom:0}
+  .activity-item input{width:22px;height:22px;flex-shrink:0}
+  .activity-item .ameta{color:var(--ui-secondary);font-size:12px;max-width:40%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #topbar{font-size:13px;letter-spacing:0;min-height:52px;align-items:center;gap:10px;background:var(--ui-card)}
+  #topbarLeft{overflow-wrap:anywhere}
+  #topbarRight{font-size:12px;text-align:right}
+  #canvasWrap{padding:24px;min-height:0}
+  #canvasWrap #svgHost:empty{display:none}
+  #placeholder{color:var(--ui-secondary);padding:16px;background:var(--ui-card);border-radius:18px;box-shadow:0 2px 12px #0001}
+  #placeholder h2{color:var(--ui-text);font-size:18px;font-weight:650}
+  #placeholder p{font-size:14px;line-height:1.45}
+  .export-note{width:100%;padding:0 0 10px;color:var(--ui-secondary);font-size:14px}
+  #mobileHeader,#mobileSegments,#previewActions{display:none}
+  @media(max-width:900px){
+    #app{display:flex;flex-direction:column;overflow:hidden;background:var(--ui-bg)}
+    #mobileHeader{
+      order:0;display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:12px;
+      padding:calc(8px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left));
+      background:var(--ui-card);border-bottom:1px solid var(--ui-divider)
+    }
+    #mobileHeader .title{font-size:20px;font-weight:750;letter-spacing:-.035em;line-height:1.15}
+    #mobileHeader .subtitle{font-size:12px;color:var(--ui-secondary);margin-top:3px}
+    #mobileImport{min-height:44px;padding:0 15px;border:0;border-radius:12px;background:#0066d6;color:#fff;font-size:16px;font-weight:650}
+    #main{order:1;flex:0 0 auto;height:clamp(190px,42dvh,380px);min-height:0;overflow:hidden;width:100%}
+    #topbar{min-height:46px;padding:4px 12px;gap:8px;flex-wrap:nowrap}
+    #topbarLeft{flex:1;font-size:12px;min-width:0}
+    #topbarRight{display:none}
+    #previewActions{display:flex;gap:4px;align-items:center}
+    #previewActions button{background:transparent;color:var(--ui-accent);border:0;padding:0 8px;min-height:44px;font-size:14px;font-weight:600;white-space:nowrap}
+    #canvasWrap{padding:16px;align-items:center;justify-content:center;overflow:auto;min-width:0}
+    #svgHost{height:100%;width:100%;max-width:100%;box-shadow:none;display:flex;align-items:center;justify-content:center}
+    #svgHost svg{height:100%;width:100%;max-width:100%;max-height:100%}
+    #app[data-preview-mode="detail"] #canvasWrap{align-items:flex-start;justify-content:flex-start}
+    #app[data-preview-mode="detail"] #svgHost{height:auto;min-height:0;display:block}
+    #app[data-preview-mode="detail"] #svgHost svg{width:100%;height:auto;max-height:none}
+    #app.preview-expanded #main{flex:1 1 auto;height:auto}
+    #app.preview-expanded #sidebar{display:none}
+    #placeholder{max-width:320px;padding:14px;overflow-wrap:anywhere}
+    #sidebar{order:2;flex:1 1 auto;width:100%;min-width:0;min-height:0;overflow:hidden;border-right:0;background:var(--ui-bg);border-top:1px solid var(--ui-divider)}
+    #sidebar .brand{display:none}
+    #mobileSegments{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;background:var(--ui-control);padding:3px;margin:10px 12px 8px;border-radius:14px;flex:0 0 auto}
+    #mobileSegments button{min-height:44px;min-width:0;padding:4px 2px;border:0;background:transparent;color:var(--ui-secondary);border-radius:11px;font-size:14px;font-weight:600}
+    #mobileSegments button[aria-pressed="true"]{background:var(--ui-card);color:var(--ui-text);box-shadow:0 1px 4px #0002}
+    #editorPanels{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 12px calc(16px + env(safe-area-inset-bottom))}
+    #editorPanels>[data-panel]{display:none!important}
+    #app[data-panel="library"] #editorPanels>[data-panel="library"],
+    #app[data-panel="layout"] #editorPanels>[data-panel="layout"],
+    #app[data-panel="style"] #editorPanels>[data-panel="style"],
+    #app[data-panel="export"] #editorPanels>[data-panel="export"]{display:block!important}
+    #app #editorPanels #activitySection[style*="display:none"],#app #editorPanels #activitySection[style*="display: none"]{display:none!important}
+    #editorPanels .section,#exportBtns{margin:0 0 10px;background:var(--ui-card);border:0;border-radius:16px;padding:14px}
+    #editorPanels .section-title{margin-bottom:10px}
+    #editorPanels .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    #editorPanels .row>div{min-width:0}
+    #activityList{max-height:260px}
+    #exportBtns .btn{display:block;width:100%;min-height:48px;margin-top:8px}
+    #exportBtns .export-note{padding:0 0 6px}
+    #app.preview-expanded #previewActions button{font-weight:650}
+  }
+  @media(max-width:900px) and (orientation:landscape) and (max-height:500px){
+    #app{display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr) minmax(270px,.90fr)}
+    #mobileHeader{grid-column:1/-1;grid-row:1}
+    #main{grid-column:1;grid-row:2;height:auto;min-height:0}
+    #sidebar{grid-column:2;grid-row:2;height:auto;border-left:1px solid var(--ui-divider)}
+    #app.preview-expanded #main{grid-column:1/-1}
+    #mobileSegments{margin-top:4px}
+  }
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
 
-<div id="app">
+<div id="app" data-panel="library" data-preview-mode="fit">
+  <header id="mobileHeader">
+    <div><div class="title">Activity Grid</div><div class="subtitle">Your running archive</div></div>
+    <button id="mobileImport" type="button">Import</button>
+  </header>
   <div id="sidebar">
     <div class="brand">
       <h1>Activity Grid</h1>
       <div class="sub">Route poster maker · local, offline</div>
     </div>
 
-    <div class="section">
+    <nav id="mobileSegments" aria-label="Editor controls">
+      <button type="button" data-target="library" aria-pressed="true">Library</button>
+      <button type="button" data-target="layout" aria-pressed="false">Layout</button>
+      <button type="button" data-target="style" aria-pressed="false">Style</button>
+      <button type="button" data-target="export" aria-pressed="false">Export</button>
+    </nav>
+    <div id="editorPanels">
+    <div class="section" data-panel="library">
       <div class="section-title">Import</div>
-      <div id="dropzone">
-        Drop ZIP / GPX / TCX / FIT files<br>or click to browse
-        <div class="fmt">.ZIP &nbsp;·&nbsp; .GPX &nbsp;·&nbsp; .TCX &nbsp;·&nbsp; .FIT</div>
-      </div>
+      <button id="dropzone" type="button">
+        Choose activity files
+        <span class="fmt" style="display:block">ZIP · GPX · TCX · FIT</span>
+      </button>
       <input id="fileInput" type="file" multiple accept=".zip,.gpx,.tcx,.fit,application/zip,application/x-zip-compressed">
       <div id="importStatus" role="status" aria-live="polite" class="empty-note" style="margin-top:8px;"></div>
     </div>
 
-    <div class="section" id="activitySection" style="display:none;">
+    <div class="section" id="activitySection" data-panel="library" style="display:none;">
       <div class="section-title">
         <span>Activities</span>
         <span id="countBadge" style="color:var(--text-faint);">0</span>
@@ -221,11 +357,11 @@
       </div>
       <div class="row">
         <div style="flex:1;">
-          <label class="field">From</label>
+          <label class="field" for="dateFrom">From</label>
           <input type="date" id="dateFrom">
         </div>
         <div style="flex:1;">
-          <label class="field">To</label>
+          <label class="field" for="dateTo">To</label>
           <input type="date" id="dateTo">
         </div>
       </div>
@@ -236,51 +372,51 @@
       </div>
     </div>
 
-    <div class="section">
+    <div class="section" data-panel="style">
       <div class="section-title">Fields on card</div>
       <div class="toggle-row" data-field="date">
         <span>Date</span>
-        <div class="switch on"><div class="knob"></div></div>
+        <button type="button" class="switch on" role="switch" aria-label="Date" aria-checked="true"><span class="knob"></span></button>
       </div>
       <div class="toggle-row" data-field="distance">
         <span>Distance</span>
-        <div class="switch on"><div class="knob"></div></div>
+        <button type="button" class="switch on" role="switch" aria-label="Distance" aria-checked="true"><span class="knob"></span></button>
       </div>
       <div class="toggle-row" data-field="pace">
         <span>Pace</span>
-        <div class="switch"><div class="knob"></div></div>
+        <button type="button" class="switch" role="switch" aria-label="Pace" aria-checked="false"><span class="knob"></span></button>
       </div>
       <div class="toggle-row" data-field="duration">
         <span>Duration</span>
-        <div class="switch"><div class="knob"></div></div>
+        <button type="button" class="switch" role="switch" aria-label="Duration" aria-checked="false"><span class="knob"></span></button>
       </div>
       <div class="toggle-row" data-field="elevation">
         <span>Elevation gain</span>
-        <div class="switch"><div class="knob"></div></div>
+        <button type="button" class="switch" role="switch" aria-label="Elevation gain" aria-checked="false"><span class="knob"></span></button>
       </div>
       <div class="toggle-row" data-field="hr">
         <span>Avg heart rate</span>
-        <div class="switch"><div class="knob"></div></div>
+        <button type="button" class="switch" role="switch" aria-label="Avg heart rate" aria-checked="false"><span class="knob"></span></button>
       </div>
       <div class="toggle-row" data-field="index">
         <span>Index number</span>
-        <div class="switch on"><div class="knob"></div></div>
+        <button type="button" class="switch on" role="switch" aria-label="Index number" aria-checked="true"><span class="knob"></span></button>
       </div>
       <div class="toggle-row" data-field="regmarks">
         <span>Registration marks</span>
-        <div class="switch on"><div class="knob"></div></div>
+        <button type="button" class="switch on" role="switch" aria-label="Registration marks" aria-checked="true"><span class="knob"></span></button>
       </div>
     </div>
 
-    <div class="section">
+    <div class="section" data-panel="layout">
       <div class="section-title">Grid</div>
       <div class="grid2">
         <div>
-          <label class="field">Columns</label>
+          <label class="field" for="cfgColumns">Columns</label>
           <input type="number" id="cfgColumns" min="1" max="20" value="6">
         </div>
         <div>
-          <label class="field">Cell aspect</label>
+          <label class="field" for="cfgAspect">Cell aspect</label>
           <select id="cfgAspect">
             <option value="1:1">Square 1:1</option>
             <option value="4:5">Portrait 4:5</option>
@@ -291,17 +427,17 @@
       </div>
       <div class="grid2" style="margin-top:8px;">
         <div>
-          <label class="field">Cell width (px)</label>
+          <label class="field" for="cfgCellWidth">Cell width (px)</label>
           <input type="number" id="cfgCellWidth" min="80" max="1200" value="360">
         </div>
         <div>
-          <label class="field">Gap (px)</label>
+          <label class="field" for="cfgGap">Gap (px)</label>
           <input type="number" id="cfgGap" min="0" max="120" value="2">
         </div>
       </div>
       <div class="row" style="margin-top:8px;">
         <div style="flex:1;">
-          <label class="field">Sort by</label>
+          <label class="field" for="cfgSort">Sort by</label>
           <select id="cfgSort">
             <option value="date-asc">Date, oldest first</option>
             <option value="date-desc" selected>Date, newest first</option>
@@ -311,31 +447,31 @@
       </div>
     </div>
 
-    <div class="section">
+    <div class="section" data-panel="style">
       <div class="section-title">Style</div>
       <div class="row">
         <div>
-          <label class="field">Route color</label>
+          <label class="field" for="cfgRouteColor">Route color</label>
           <input type="color" id="cfgRouteColor" value="#14151a">
         </div>
         <div style="flex:1;">
-          <label class="field">Stroke width</label>
+          <label class="field" for="cfgStrokeWidth">Stroke width</label>
           <input type="range" id="cfgStrokeWidth" min="0.5" max="6" step="0.25" value="1.75">
         </div>
       </div>
       <div class="row">
         <div>
-          <label class="field">Text color</label>
+          <label class="field" for="cfgTextColor">Text color</label>
           <input type="color" id="cfgTextColor" value="#14151a">
         </div>
         <div style="flex:1;">
-          <label class="field">Route opacity</label>
+          <label class="field" for="cfgRouteOpacity">Route opacity</label>
           <input type="range" id="cfgRouteOpacity" min="0.2" max="1" step="0.05" value="1">
         </div>
       </div>
       <div class="row" style="margin-top:8px;">
         <div style="flex:1;">
-          <label class="field">Background</label>
+          <label class="field" for="cfgBackground">Background</label>
           <select id="cfgBackground">
             <option value="transparent" selected>Transparent</option>
             <option value="#ffffff">White</option>
@@ -345,15 +481,17 @@
           </select>
         </div>
         <div id="cfgBgCustomWrap" style="display:none;">
-          <label class="field">&nbsp;</label>
+          <label class="field" for="cfgBgCustom">&nbsp;</label>
           <input type="color" id="cfgBgCustom" value="#f4f3ee">
         </div>
       </div>
     </div>
 
-    <div id="exportBtns">
+    <div id="exportBtns" data-panel="export">
+      <div class="export-note">Save an editable SVG or a high-resolution PNG to your device.</div>
       <button class="btn" id="exportSvgBtn" disabled>Export SVG</button>
       <button class="btn primary" id="exportPngBtn" disabled>Export PNG</button>
+    </div>
     </div>
   </div>
 
@@ -361,11 +499,12 @@
     <div id="topbar">
       <span id="topbarLeft">No activities loaded</span>
       <span id="topbarRight"></span>
+      <div id="previewActions"><button type="button" id="detailPreview" aria-pressed="false">Detail</button><button type="button" id="expandPreview" aria-expanded="false">Expand</button></div>
     </div>
     <div id="canvasWrap">
       <div id="placeholder">
         <h2>Build a route grid</h2>
-        <p>Import a ZIP archive or a batch of GPX, TCX or FIT files from your Coros exports. Pick a date range, choose which stats to show, and export a poster-ready SVG or transparent PNG.</p>
+        <p>Import ZIP, GPX, TCX or FIT files to create a route grid. Your data stays on this device.</p>
       </div>
       <div id="svgHost"></div>
     </div>
@@ -387,6 +526,41 @@
     activePreset: 'all'
   };
   let nextId = 1;
+  // Mobile editor: segmented control switches editing panels while the canvas remains visible.
+  const app = document.getElementById('app');
+  const panelButtons = Array.from(document.querySelectorAll('#mobileSegments button'));
+  const panels = document.getElementById('editorPanels');
+  const expandPreviewBtn = document.getElementById('expandPreview');
+  const detailPreviewBtn = document.getElementById('detailPreview');
+  function chooseMobilePanel(panel){
+    app.dataset.panel=panel;
+    panelButtons.forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.target===panel)));
+    panels.scrollTop=0;
+  }
+  panelButtons.forEach(btn=>btn.addEventListener('click',()=>chooseMobilePanel(btn.dataset.target)));
+  document.getElementById('mobileImport').addEventListener('click',()=>{
+    app.classList.remove('preview-expanded');
+    expandPreviewBtn.textContent='Expand';
+    expandPreviewBtn.setAttribute('aria-expanded','false');
+    chooseMobilePanel('library');
+    document.getElementById('fileInput').click();
+  });
+  expandPreviewBtn.addEventListener('click',()=>{
+    const expanded=app.classList.toggle('preview-expanded');
+    expandPreviewBtn.textContent=expanded?'Done':'Expand';
+    expandPreviewBtn.setAttribute('aria-expanded',String(expanded));
+  });
+  detailPreviewBtn.addEventListener('click',()=>{
+    const detail=app.dataset.previewMode!=='detail';
+    app.dataset.previewMode=detail?'detail':'fit';
+    detailPreviewBtn.textContent=detail?'Fit':'Detail';
+    detailPreviewBtn.setAttribute('aria-pressed',String(detail));
+    document.getElementById('canvasWrap').scrollTop=0;
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&app.classList.contains('preview-expanded'))expandPreviewBtn.click();
+  });
+
 
   /* =========================================================
      PARSERS
@@ -816,6 +990,7 @@
       `;
       row.querySelector('.aname').textContent = act.name;
       const cb = row.querySelector('input');
+      cb.setAttribute('aria-label','Include '+act.name);
       cb.addEventListener('change', ()=>{ act.selected = cb.checked; countBadge.textContent = `${state.activities.filter(a=>inRange(a)&&a.selected).length}/${visible.length}`; renderAll(); });
       row.addEventListener('click', (e)=>{ if (e.target !== cb){ cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } });
       activityListEl.appendChild(row);
@@ -837,9 +1012,11 @@
   document.querySelectorAll('.toggle-row').forEach(row=>{
     const key = row.dataset.field;
     const sw = row.querySelector('.switch');
+    row.addEventListener('click',e=>{if(!e.target.closest('.switch'))sw.click();});
     sw.addEventListener('click', ()=>{
       state.fields[key] = !state.fields[key];
       sw.classList.toggle('on', state.fields[key]);
+      sw.setAttribute('aria-checked',String(state.fields[key]));
       renderAll();
     });
   });

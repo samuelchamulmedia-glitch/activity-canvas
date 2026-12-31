@@ -201,11 +201,11 @@
     <div class="section">
       <div class="section-title">Import</div>
       <div id="dropzone">
-        Drop GPX / TCX / FIT files<br>or click to browse
-        <div class="fmt">.GPX &nbsp;·&nbsp; .TCX &nbsp;·&nbsp; .FIT</div>
+        Drop ZIP / GPX / TCX / FIT files<br>or click to browse
+        <div class="fmt">.ZIP &nbsp;·&nbsp; .GPX &nbsp;·&nbsp; .TCX &nbsp;·&nbsp; .FIT</div>
       </div>
-      <input id="fileInput" type="file" multiple accept=".gpx,.tcx,.fit">
-      <div id="importStatus" class="empty-note" style="margin-top:8px;"></div>
+      <input id="fileInput" type="file" multiple accept=".zip,.gpx,.tcx,.fit,application/zip,application/x-zip-compressed">
+      <div id="importStatus" role="status" aria-live="polite" class="empty-note" style="margin-top:8px;"></div>
     </div>
 
     <div class="section" id="activitySection" style="display:none;">
@@ -365,7 +365,7 @@
     <div id="canvasWrap">
       <div id="placeholder">
         <h2>Build a route grid</h2>
-        <p>Import a batch of GPX, TCX or FIT files from your Coros exports. Pick a date range, choose which stats to show, and export a poster-ready SVG or transparent PNG.</p>
+        <p>Import a ZIP archive or a batch of GPX, TCX or FIT files from your Coros exports. Pick a date range, choose which stats to show, and export a poster-ready SVG or transparent PNG.</p>
       </div>
       <div id="svgHost"></div>
     </div>
@@ -617,33 +617,138 @@
     fileInput.value = '';
   });
 
-  async function handleFiles(fileList){
-    const files = Array.from(fileList);
-    let ok = 0, fail = 0;
-    importStatus.textContent = `Reading ${files.length} file${files.length>1?'s':''}…`;
-    for (const file of files){
-      try {
-        const ext = file.name.split('.').pop().toLowerCase();
-        let parsed;
-        if (ext === 'gpx') parsed = parseGPX(await file.text());
-        else if (ext === 'tcx') parsed = parseTCX(await file.text());
-        else if (ext === 'fit') parsed = parseFIT(await file.arrayBuffer());
-        else continue;
-        const act = buildActivity(parsed, file.name, nextId++);
-        if (act) { state.activities.push(act); ok++; } else fail++;
-      } catch(err){
-        console.error('Failed to parse', file.name, err);
-        fail++;
-      }
+  const ZIP_MAX_ENTRY = 32 * 1024 * 1024;
+  const ZIP_MAX_TOTAL = 512 * 1024 * 1024;
+  const ZIP_MAX_ARCHIVE = 250 * 1024 * 1024;
+  const ZIP_MAX_FILES = 5000;
+  let importing = false;
+
+  // Read ZIP central directory, then expand only supported activity files.
+  // Local file slices are used sequentially; no upload or third-party ZIP service.
+  async function zipEntries(file){
+    if (file.size > ZIP_MAX_ARCHIVE) throw new Error('ZIP exceeds 250 MB; split the archive into smaller ZIPs.');
+    const tailOffset = Math.max(0, file.size - 65557);
+    const tail = new DataView(await file.slice(tailOffset).arrayBuffer());
+    let end = -1;
+    for (let i=tail.byteLength-22; i>=0; i--){
+      if (tail.getUint32(i,true)===0x06054b50 && i+22+tail.getUint16(i+20,true)===tail.byteLength){ end=i; break; }
     }
-    state.activities.sort((a,b)=> (b.date?b.date.getTime():0) - (a.date?a.date.getTime():0));
-    importStatus.textContent = `${ok} activity${ok===1?'':'ies'} loaded${fail?`, ${fail} failed`:''}.`;
-    document.getElementById('activitySection').style.display = state.activities.length ? 'block' : 'none';
-    applyPreset(state.activePreset);
-    renderActivityList();
-    renderAll();
+    if (end<0) throw new Error('Invalid or incomplete ZIP archive.');
+    const count=tail.getUint16(end+10,true), length=tail.getUint32(end+12,true), offset=tail.getUint32(end+16,true);
+    if (tail.getUint16(end+4,true) || tail.getUint16(end+6,true) || tail.getUint16(end+8,true)!==count) throw new Error('Split ZIP archives are not supported.');
+    if (count===65535 || length===0xffffffff || offset===0xffffffff) throw new Error('ZIP64 archives are not supported; extract or split the archive.');
+    if (count>ZIP_MAX_FILES || length>32*1024*1024 || offset+length>tailOffset+end) throw new Error('ZIP directory is too large or damaged.');
+    const directory=new DataView(await file.slice(offset,offset+length).arrayBuffer());
+    const entries=[];
+    let cursor=0,total=0;
+    for (let i=0;i<count;i++){
+      if (cursor+46>directory.byteLength || directory.getUint32(cursor,true)!==0x02014b50) throw new Error('Invalid ZIP directory.');
+      const flags=directory.getUint16(cursor+8,true), method=directory.getUint16(cursor+10,true), crc=directory.getUint32(cursor+16,true);
+      const packed=directory.getUint32(cursor+20,true), size=directory.getUint32(cursor+24,true);
+      const nameLength=directory.getUint16(cursor+28,true), extraLength=directory.getUint16(cursor+30,true), commentLength=directory.getUint16(cursor+32,true);
+      const localOffset=directory.getUint32(cursor+42,true), next=cursor+46+nameLength+extraLength+commentLength;
+      if (next>directory.byteLength) throw new Error('Incomplete ZIP directory.');
+      const path=new TextDecoder().decode(new Uint8Array(directory.buffer,cursor+46,nameLength)).replace(/\\/g,'/');
+      cursor=next;
+      const name=path.split('/').pop();
+      if (!name || path.split('/').some(part=>part==='__MACOSX'||part.startsWith('.')) || !/\.(gpx|tcx|fit)$/i.test(name)) continue;
+      if (size>ZIP_MAX_ENTRY || total+size>ZIP_MAX_TOTAL) throw new Error('ZIP contains too much activity data; split it into smaller archives (32 MB per file, 512 MB expanded total).');
+      if (localOffset+30>offset || packed>offset || packed===0xffffffff) throw new Error('Invalid ZIP entry.');
+      total+=size;
+      entries.push({name,flags,method,crc,packed,size,localOffset,directoryOffset:offset});
+    }
+    return entries;
   }
 
+  const crcTable=Uint32Array.from({length:256},(_,i)=>{
+    let n=i; for(let b=0;b<8;b++) n=(n&1)?0xedb88320^(n>>>1):n>>>1;
+    return n>>>0;
+  });
+  function zipCRC(bytes){
+    let c=0xffffffff;
+    for (const byte of bytes) c=crcTable[(c^byte)&255]^(c>>>8);
+    return (c^0xffffffff)>>>0;
+  }
+  async function expandZipEntry(file,entry){
+    if (entry.flags&1) throw new Error('Password-protected ZIP entry.');
+    if (entry.method!==0 && entry.method!==8) throw new Error('Unsupported ZIP compression method.');
+    const head=new DataView(await file.slice(entry.localOffset,entry.localOffset+30).arrayBuffer());
+    if (head.getUint32(0,true)!==0x04034b50 || head.getUint16(8,true)!==entry.method || (head.getUint16(6,true)&1)) throw new Error('Invalid ZIP entry header.');
+    const start=entry.localOffset+30+head.getUint16(26,true)+head.getUint16(28,true);
+    if (start+entry.packed>entry.directoryOffset) throw new Error('ZIP entry has invalid boundaries.');
+    const compressed=file.slice(start,start+entry.packed);
+    let bytes;
+    if (entry.method===0){
+      if(entry.packed!==entry.size) throw new Error('Invalid stored ZIP size.');
+      bytes=new Uint8Array(await compressed.arrayBuffer());
+    } else {
+      let stream;
+      try {stream=compressed.stream().pipeThrough(new DecompressionStream('deflate-raw'));}
+      catch {throw new Error('This browser cannot decompress ZIP files. Update iOS or extract the ZIP in Files.');}
+      const reader=stream.getReader();
+      bytes=new Uint8Array(entry.size);
+      let pos=0;
+      try{
+        while(true){
+          const {value,done}=await reader.read();
+          if(done) break;
+          if(pos+value.byteLength>bytes.length) throw new Error('ZIP entry expanded beyond its declared size.');
+          bytes.set(value,pos); pos+=value.byteLength;
+        }
+        if(pos!==bytes.length) throw new Error('ZIP entry was incomplete.');
+      }catch(err){await reader.cancel().catch(()=>{}); throw err;}finally{reader.releaseLock();}
+    }
+    if(zipCRC(bytes)!==entry.crc) throw new Error('ZIP entry checksum did not match.');
+    return new File([bytes],entry.name);
+  }
+
+  async function handleFiles(fileList){
+    if(importing) return;
+    const files=Array.from(fileList);
+    importing=true;
+    fileInput.disabled=true;
+    let ok=0,fail=0,skipped=0;
+    const errors=[];
+    const recordError=(name,err)=>{
+      fail++;
+      if(errors.length<3) errors.push(name+': '+(err?.message||String(err)));
+    };
+    async function importActivity(file){
+      try{
+        const ext=file.name.split('.').pop().toLowerCase();
+        let parsed;
+        if(ext==='gpx') parsed=parseGPX(await file.text());
+        else if(ext==='tcx') parsed=parseTCX(await file.text());
+        else if(ext==='fit') parsed=parseFIT(await file.arrayBuffer());
+        else {skipped++; return;}
+        const act=buildActivity(parsed,file.name,nextId++);
+        if(act){state.activities.push(act);ok++;}
+        else recordError(file.name,new Error('No usable GPS route.'));
+      }catch(err){recordError(file.name,err);}
+    }
+    importStatus.textContent='Reading '+files.length+' file(s)…';
+    try{
+      for(const file of files){
+        if(!/\.zip$/i.test(file.name)){await importActivity(file);continue;}
+        try{
+          const entries=await zipEntries(file);
+          if(!entries.length) throw new Error('No GPX, TCX or FIT files found inside.');
+          for(let i=0;i<entries.length;i++){
+            importStatus.textContent='Reading '+file.name+' ('+(i+1)+'/'+entries.length+')…';
+            try {await importActivity(await expandZipEntry(file,entries[i]));}
+            catch(err){recordError(entries[i].name,err);}
+            if(i%10===0) await new Promise(resolve=>setTimeout(resolve,0));
+          }
+        }catch(err){recordError(file.name,err);}
+      }
+      state.activities.sort((a,b)=>(b.date?b.date.getTime():0)-(a.date?a.date.getTime():0));
+      importStatus.textContent=ok+' '+(ok===1?'activity':'activities')+' loaded'+(fail?', '+fail+' failed':'')+(skipped?', '+skipped+' unsupported':'')+'.'+(errors.length?' '+errors.join(' • '):'');
+      document.getElementById('activitySection').style.display=state.activities.length?'block':'none';
+      applyPreset(state.activePreset);
+      renderActivityList();
+      renderAll();
+    } finally {importing=false;fileInput.disabled=false;}
+  }
   /* =========================================================
      DATE RANGE
   ========================================================= */
@@ -706,9 +811,10 @@
       const dateStr = act.date ? act.date.toLocaleDateString(undefined,{month:'short',day:'numeric'}) : '—';
       row.innerHTML = `
         <input type="checkbox" ${act.selected?'checked':''}>
-        <span class="aname">${act.name}</span>
+        <span class="aname"></span>
         <span class="ameta">${dateStr} · ${km}km</span>
       `;
+      row.querySelector('.aname').textContent = act.name;
       const cb = row.querySelector('input');
       cb.addEventListener('change', ()=>{ act.selected = cb.checked; countBadge.textContent = `${state.activities.filter(a=>inRange(a)&&a.selected).length}/${visible.length}`; renderAll(); });
       row.addEventListener('click', (e)=>{ if (e.target !== cb){ cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } });
@@ -1049,3 +1155,4 @@
 </script>
 </body>
 </html>
+
